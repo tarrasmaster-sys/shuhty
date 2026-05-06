@@ -1,0 +1,601 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>DrillBot</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Oswald:wght@400;600&display=swap');
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg:       #0d0d0f;
+    --surface:  #161618;
+    --border:   #2a2a2e;
+    --accent:   #ff6b35;
+    --accent2:  #4ecdc4;
+    --text:     #d4d0c8;
+    --muted:    #5a5a62;
+    --ore:      #c27c2a;
+    --diamond:  #40e0d0;
+  }
+
+  html, body { height: 100%; background: var(--bg); color: var(--text); font-family: 'Share Tech Mono', monospace; overflow: hidden; }
+
+  #app {
+    display: grid;
+    grid-template-rows: auto 1fr auto;
+    grid-template-columns: 200px 1fr 180px;
+    grid-template-areas:
+      "header header header"
+      "sidebar game info"
+      "footer footer footer";
+    height: 100vh;
+    gap: 1px;
+    background: var(--border);
+  }
+
+  /* ── Header ── */
+  #header {
+    grid-area: header;
+    background: var(--surface);
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    padding: 0 16px;
+    height: 44px;
+    border-bottom: 1px solid var(--border);
+  }
+  #header h1 {
+    font-family: 'Oswald', sans-serif;
+    font-size: 20px;
+    font-weight: 600;
+    letter-spacing: 3px;
+    color: var(--accent);
+    text-transform: uppercase;
+  }
+  #header h1 span { color: var(--text); }
+  .hstat { font-size: 11px; color: var(--muted); display: flex; align-items: center; gap: 6px; }
+  .hstat b { color: var(--text); font-weight: 400; }
+  #status-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); margin-left: auto; }
+  #status-dot.online { background: #4caf50; box-shadow: 0 0 6px #4caf50; }
+  #status-text { font-size: 11px; color: var(--muted); }
+
+  /* ── Sidebar ── */
+  #sidebar {
+    grid-area: sidebar;
+    background: var(--surface);
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    overflow-y: auto;
+  }
+  .panel-title {
+    font-size: 10px;
+    letter-spacing: 2px;
+    color: var(--muted);
+    text-transform: uppercase;
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 6px;
+    margin-bottom: 4px;
+  }
+  .stat-row { display: flex; justify-content: space-between; align-items: center; font-size: 12px; padding: 3px 0; }
+  .stat-row .lbl { color: var(--muted); }
+  .stat-row .val { color: var(--text); }
+  .val.ore { color: var(--ore); }
+  .val.diamond { color: var(--diamond); }
+  .val.accent { color: var(--accent); }
+
+  /* Depth bar */
+  #depth-bar-wrap { margin-top: 4px; }
+  #depth-bar-bg { height: 4px; background: var(--border); border-radius: 2px; overflow: hidden; }
+  #depth-bar { height: 100%; background: var(--accent); width: 0%; transition: width 0.3s; border-radius: 2px; }
+
+  /* Legend */
+  .legend-item { display: flex; align-items: center; gap: 8px; font-size: 11px; color: var(--muted); padding: 2px 0; }
+  .legend-swatch { width: 12px; height: 12px; border-radius: 2px; flex-shrink: 0; }
+
+  /* Players list */
+  #players-list { display: flex; flex-direction: column; gap: 4px; }
+  .player-item { display: flex; align-items: center; gap: 8px; font-size: 11px; padding: 4px 6px; border-radius: 3px; background: var(--bg); }
+  .player-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+  .player-name { color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .player-name.me { color: var(--accent); }
+
+  /* ── Game canvas ── */
+  #game {
+    grid-area: game;
+    background: #000;
+    position: relative;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  canvas { display: block; image-rendering: pixelated; image-rendering: crisp-edges; }
+
+  /* Overlay messages */
+  #overlay {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    background: rgba(13,13,15,0.85);
+    z-index: 10;
+  }
+  #overlay h2 { font-family: 'Oswald', sans-serif; font-size: 24px; color: var(--accent); letter-spacing: 4px; margin-bottom: 8px; }
+  #overlay p  { font-size: 12px; color: var(--muted); }
+  #overlay.hidden { display: none; }
+
+  /* Popup rewards */
+  #reward-popup {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    font-family: 'Oswald', sans-serif;
+    font-size: 22px;
+    font-weight: 600;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.2s, top 0.6s;
+    z-index: 20;
+  }
+
+  /* ── Info panel ── */
+  #info {
+    grid-area: info;
+    background: var(--surface);
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    overflow-y: auto;
+  }
+
+  /* Controls */
+  .kbd-grid { display: grid; grid-template-columns: repeat(3, 36px); gap: 3px; }
+  .kbd-btn {
+    width: 36px; height: 36px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    color: var(--text);
+    font-size: 14px;
+    display: flex; align-items: center; justify-content: center;
+    cursor: pointer;
+    user-select: none;
+    transition: background 0.1s, border-color 0.1s;
+  }
+  .kbd-btn:active, .kbd-btn.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+  /* Log */
+  #log { font-size: 11px; color: var(--muted); min-height: 14px; line-height: 1.5; }
+  #log span { color: var(--accent); }
+
+  /* ── Footer ── */
+  #footer {
+    grid-area: footer;
+    background: var(--surface);
+    height: 28px;
+    display: flex;
+    align-items: center;
+    padding: 0 16px;
+    gap: 16px;
+    border-top: 1px solid var(--border);
+  }
+  #footer span { font-size: 10px; color: var(--muted); letter-spacing: 1px; }
+  #coord-display { margin-left: auto; font-size: 10px; color: var(--muted); }
+
+  /* Mobile touch controls overlay */
+  @media (max-width: 700px) {
+    #app {
+      grid-template-columns: 1fr;
+      grid-template-rows: 40px 1fr 120px;
+      grid-template-areas:
+        "header"
+        "game"
+        "footer";
+    }
+    #sidebar, #info { display: none; }
+    #footer { height: 120px; justify-content: center; flex-wrap: wrap; gap: 4px; }
+    .kbd-grid { grid-template-columns: repeat(3, 44px); }
+    .kbd-btn { width: 44px; height: 44px; font-size: 18px; }
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <!-- Header -->
+  <header id="header">
+    <h1>Drill<span>Bot</span></h1>
+    <div class="hstat">Игрок: <b id="h-name">—</b></div>
+    <div class="hstat">Руда: <b id="h-ore" style="color:var(--ore)">0</b></div>
+    <div class="hstat">Алмазы: <b id="h-dia" style="color:var(--diamond)">0</b></div>
+    <div id="status-dot"></div>
+    <div id="status-text">подключение...</div>
+  </header>
+
+  <!-- Sidebar -->
+  <aside id="sidebar">
+    <div>
+      <div class="panel-title">Статистика</div>
+      <div class="stat-row"><span class="lbl">ID</span><span class="val accent" id="s-id">—</span></div>
+      <div class="stat-row"><span class="lbl">Руда</span><span class="val ore" id="s-ore">0</span></div>
+      <div class="stat-row"><span class="lbl">Алмазы</span><span class="val diamond" id="s-dia">0</span></div>
+      <div class="stat-row"><span class="lbl">Пробурено</span><span class="val" id="s-drilled">0</span></div>
+      <div class="stat-row"><span class="lbl">Глубина</span><span class="val" id="s-depth">0</span></div>
+      <div id="depth-bar-wrap">
+        <div id="depth-bar-bg"><div id="depth-bar"></div></div>
+      </div>
+    </div>
+    <div>
+      <div class="panel-title">Легенда</div>
+      <div class="legend-item"><div class="legend-swatch" style="background:#87CEEB"></div>Небо</div>
+      <div class="legend-item"><div class="legend-swatch" style="background:#8B5E3C"></div>Земля</div>
+      <div class="legend-item"><div class="legend-swatch" style="background:#6B6B6B"></div>Камень</div>
+      <div class="legend-item"><div class="legend-swatch" style="background:#C27C2A"></div>Руда</div>
+      <div class="legend-item"><div class="legend-swatch" style="background:#40E0D0"></div>Алмаз</div>
+      <div class="legend-item"><div class="legend-swatch" style="background:#2A2A2A"></div>Бедрок</div>
+      <div class="legend-item"><div class="legend-swatch" style="background:#1A1A1A;border:1px solid #333"></div>Туннель</div>
+    </div>
+    <div>
+      <div class="panel-title">Игроки онлайн</div>
+      <div id="players-list"></div>
+    </div>
+  </aside>
+
+  <!-- Game -->
+  <main id="game">
+    <canvas id="c"></canvas>
+    <div id="overlay">
+      <h2>DRILLBOT</h2>
+      <p id="overlay-msg">подключение к серверу...</p>
+    </div>
+    <div id="reward-popup"></div>
+  </main>
+
+  <!-- Info panel -->
+  <aside id="info">
+    <div>
+      <div class="panel-title">Управление</div>
+      <div class="kbd-grid">
+        <div></div>
+        <div class="kbd-btn" id="btn-up">▲</div>
+        <div></div>
+        <div class="kbd-btn" id="btn-left">◄</div>
+        <div class="kbd-btn" id="btn-down">▼</div>
+        <div class="kbd-btn" id="btn-right">►</div>
+      </div>
+      <div style="font-size:10px;color:var(--muted);margin-top:8px;line-height:1.8">
+        WASD / стрелки<br>
+        Движение = бурение<br>
+        Бедрок не пробить
+      </div>
+    </div>
+    <div>
+      <div class="panel-title">Событие</div>
+      <div id="log">ожидание...</div>
+    </div>
+    <div>
+      <div class="panel-title">Мир</div>
+      <div class="stat-row"><span class="lbl">Ширина</span><span class="val" id="i-w">—</span></div>
+      <div class="stat-row"><span class="lbl">Высота</span><span class="val" id="i-h">—</span></div>
+      <div class="stat-row"><span class="lbl">Тайлов</span><span class="val" id="i-total">—</span></div>
+    </div>
+  </aside>
+
+  <!-- Footer -->
+  <footer id="footer">
+    <span>DRILLBOT ONLINE</span>
+    <span id="f-ping">—</span>
+    <span id="coord-display">X:— Y:—</span>
+  </footer>
+</div>
+
+<script>
+// ─── Конфиг ────────────────────────────────────────────────
+const WS_URL = location.protocol === 'https:'
+  ? 'wss://' + location.host
+  : 'ws://' + location.host;
+
+const CW = 10; // пикселей на тайл
+const T = { SKY:0, DIRT:1, STONE:2, ORE:3, DIAMOND:4, BEDROCK:5, TUNNEL:6 };
+const TILE_COLORS = {
+  [T.SKY]:     '#87CEEB',
+  [T.DIRT]:    '#8B5E3C',
+  [T.STONE]:   '#5a5a5a',
+  [T.ORE]:     '#a06820',
+  [T.DIAMOND]: '#2ab8b0',
+  [T.BEDROCK]: '#1e1e1e',
+  [T.TUNNEL]:  '#111111',
+};
+const TILE_SHADE = {
+  [T.DIRT]:    '#6b4428',
+  [T.STONE]:   '#444',
+  [T.ORE]:     '#7a4e10',
+  [T.DIAMOND]: '#1a8880',
+  [T.BEDROCK]: '#141414',
+};
+
+// ─── Состояние ─────────────────────────────────────────────
+let ws = null, myId = null;
+let world = null, W_SIZE = 0, H_SIZE = 0;
+let players = {};
+let myOre = 0, myDia = 0, myDrilled = 0;
+let pingStart = 0;
+
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+
+// ─── Resize canvas ─────────────────────────────────────────
+function resizeCanvas() {
+  const game = document.getElementById('game');
+  canvas.width  = game.clientWidth;
+  canvas.height = game.clientHeight;
+  draw();
+}
+window.addEventListener('resize', resizeCanvas);
+
+// ─── WebSocket ─────────────────────────────────────────────
+function connect() {
+  ws = new WebSocket(WS_URL);
+
+  ws.onopen = () => {
+    document.getElementById('status-dot').classList.add('online');
+    document.getElementById('status-text').textContent = 'онлайн';
+    pingStart = Date.now();
+  };
+
+  ws.onclose = () => {
+    document.getElementById('status-dot').classList.remove('online');
+    document.getElementById('status-text').textContent = 'отключён';
+    document.getElementById('overlay').classList.remove('hidden');
+    document.getElementById('overlay-msg').textContent = 'соединение потеряно. переподключение...';
+    setTimeout(connect, 3000);
+  };
+
+  ws.onerror = () => {};
+
+  ws.onmessage = (e) => {
+    const msg = JSON.parse(e.data);
+
+    if (msg.type === 'init') {
+      myId = msg.id;
+      world = msg.world.tiles;
+      W_SIZE = msg.world.w;
+      H_SIZE = msg.world.h;
+      players = msg.players;
+
+      document.getElementById('h-name').textContent  = msg.name;
+      document.getElementById('s-id').textContent    = '#' + msg.id;
+      document.getElementById('i-w').textContent     = W_SIZE;
+      document.getElementById('i-h').textContent     = H_SIZE;
+      document.getElementById('i-total').textContent = (W_SIZE * H_SIZE).toLocaleString();
+
+      document.getElementById('overlay').classList.add('hidden');
+      resizeCanvas();
+      updatePlayersList();
+      draw();
+
+      const ping = Date.now() - pingStart;
+      document.getElementById('f-ping').textContent = ping + 'ms';
+      setLog('добро пожаловать! копай мир — <span>WASD</span>');
+    }
+
+    else if (msg.type === 'update') {
+      if (msg.drilled) {
+        world[msg.drilled.y * W_SIZE + msg.drilled.x] = msg.drilled.tile;
+      }
+      if (players[msg.player.id]) {
+        players[msg.player.id].x = msg.player.x;
+        players[msg.player.id].y = msg.player.y;
+      }
+      if (msg.reward) {
+        if (msg.player.id === myId) showReward(msg.reward);
+      }
+      updateCoords();
+      draw();
+    }
+
+    else if (msg.type === 'stats') {
+      myOre = msg.ore; myDia = msg.diamonds;
+      document.getElementById('h-ore').textContent  = myOre;
+      document.getElementById('h-dia').textContent  = myDia;
+      document.getElementById('s-ore').textContent  = myOre;
+      document.getElementById('s-dia').textContent  = myDia;
+    }
+
+    else if (msg.type === 'player_join') {
+      players[msg.player.id] = msg.player;
+      updatePlayersList();
+      if (msg.player.id !== myId) setLog('<span>' + msg.player.name + '</span> зашёл в игру');
+    }
+
+    else if (msg.type === 'player_leave') {
+      const name = players[msg.id] ? players[msg.id].name : '—';
+      delete players[msg.id];
+      updatePlayersList();
+      setLog('<span>' + name + '</span> вышел из игры');
+      draw();
+    }
+  };
+}
+
+// ─── Отрисовка ─────────────────────────────────────────────
+function draw() {
+  if (!world || !myId || !players[myId]) return;
+  const me = players[myId];
+  const cols = Math.ceil(canvas.width  / CW) + 2;
+  const rows = Math.ceil(canvas.height / CW) + 2;
+
+  // Камера центрирована на моём боте
+  const camX = Math.max(0, Math.min(W_SIZE - cols, me.x - Math.floor(cols / 2)));
+  const camY = Math.max(0, Math.min(H_SIZE - rows, me.y - Math.floor(rows / 2)));
+
+  // Тайлы
+  for (let row = 0; row < rows; row++) {
+    for (let col = 0; col < cols; col++) {
+      const wx = camX + col, wy = camY + row;
+      if (wx >= W_SIZE || wy >= H_SIZE) { ctx.fillStyle = '#000'; ctx.fillRect(col*CW, row*CW, CW, CW); continue; }
+      const t = world[wy * W_SIZE + wx];
+      ctx.fillStyle = TILE_COLORS[t] ?? '#000';
+      ctx.fillRect(col*CW, row*CW, CW, CW);
+      // Тень для объёма
+      if (TILE_SHADE[t]) {
+        ctx.fillStyle = TILE_SHADE[t];
+        ctx.fillRect(col*CW, row*CW + CW - 2, CW, 2);
+        ctx.fillRect(col*CW + CW - 2, row*CW, 2, CW);
+      }
+    }
+  }
+
+  // Игроки
+  for (const [pid, p] of Object.entries(players)) {
+    const sx = (p.x - camX) * CW, sy = (p.y - camY) * CW;
+    if (sx < -CW || sy < -CW || sx > canvas.width + CW || sy > canvas.height + CW) continue;
+    const isMe = pid === myId;
+
+    // Тело робота
+    ctx.fillStyle = p.color;
+    ctx.fillRect(sx + 1, sy + 1, CW - 2, CW - 2);
+
+    // Выделение себя
+    if (isMe) {
+      ctx.strokeStyle = '#fff';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(sx + 0.75, sy + 0.75, CW - 1.5, CW - 1.5);
+    }
+
+    // Глаза
+    ctx.fillStyle = isMe ? '#fff' : 'rgba(255,255,255,0.7)';
+    ctx.fillRect(sx + 2, sy + 3, 2, 2);
+    ctx.fillRect(sx + CW - 4, sy + 3, 2, 2);
+
+    // Имя над роботом
+    if (!isMe) {
+      ctx.fillStyle = p.color;
+      ctx.font = '8px Share Tech Mono, monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(p.name.replace('Robot_', '#'), sx + CW/2, sy - 2);
+    }
+  }
+
+  // Обновляем глубину
+  if (players[myId]) {
+    const depth = Math.max(0, players[myId].y - 4);
+    document.getElementById('s-depth').textContent = depth;
+    const pct = Math.min(100, (depth / (H_SIZE - 4)) * 100);
+    document.getElementById('depth-bar').style.width = pct + '%';
+    myDrilled && (document.getElementById('s-drilled').textContent = myDrilled);
+  }
+}
+
+// ─── Движение ──────────────────────────────────────────────
+let lastMove = 0;
+const MOVE_DELAY = 120; // мс между ходами
+
+function move(dx, dy) {
+  if (!ws || ws.readyState !== WebSocket.OPEN) return;
+  const now = Date.now();
+  if (now - lastMove < MOVE_DELAY) return;
+  lastMove = now;
+  ws.send(JSON.stringify({ type: 'move', dx, dy }));
+  if (dx !== 0 || dy !== 0) myDrilled++;
+}
+
+// ─── UI ────────────────────────────────────────────────────
+function setLog(html) { document.getElementById('log').innerHTML = html; }
+
+function updateCoords() {
+  if (!players[myId]) return;
+  const me = players[myId];
+  document.getElementById('coord-display').textContent = `X:${me.x} Y:${me.y}`;
+}
+
+function updatePlayersList() {
+  const list = document.getElementById('players-list');
+  list.innerHTML = '';
+  const count = Object.keys(players).length;
+  document.getElementById('status-text').textContent = `онлайн · ${count} игр.`;
+  for (const [pid, p] of Object.entries(players)) {
+    const div = document.createElement('div');
+    div.className = 'player-item';
+    div.innerHTML = `<div class="player-dot" style="background:${p.color}"></div><span class="player-name${pid === myId ? ' me' : ''}">${p.name}</span>`;
+    list.appendChild(div);
+  }
+}
+
+function showReward(reward) {
+  const pop = document.getElementById('reward-popup');
+  if (reward.type === 'diamond') {
+    pop.textContent = '💎 АЛМАЗ!';
+    pop.style.color = '#40e0d0';
+    setLog('<span>💎 найден алмаз!</span>');
+  } else {
+    pop.textContent = '⛏ РУДА +1';
+    pop.style.color = '#c27c2a';
+    setLog('⛏ добыта руда');
+  }
+  pop.style.opacity = '1';
+  pop.style.top = '40%';
+  setTimeout(() => { pop.style.opacity = '0'; pop.style.top = '50%'; }, 1200);
+}
+
+// ─── Клавиатура ────────────────────────────────────────────
+const keyMap = { w:[-1,0], s:[1,0], a:[0,-1], d:[0,1] }; // [dy, dx]
+const held = new Set();
+
+document.addEventListener('keydown', e => {
+  const k = e.key.toLowerCase();
+  if (k === 'w' || k === 'arrowup')    { e.preventDefault(); move(0, -1); }
+  if (k === 's' || k === 'arrowdown')  { e.preventDefault(); move(0, 1); }
+  if (k === 'a' || k === 'arrowleft')  { e.preventDefault(); move(-1, 0); }
+  if (k === 'd' || k === 'arrowright') { e.preventDefault(); move(1, 0); }
+});
+
+// Зажатие клавиши
+const HELD_INTERVAL = 150;
+let heldInterval = null;
+document.addEventListener('keydown', e => {
+  const k = e.key.toLowerCase();
+  if (['w','s','a','d','arrowup','arrowdown','arrowleft','arrowright'].includes(k)) {
+    if (!held.has(k)) {
+      held.add(k);
+      if (!heldInterval) heldInterval = setInterval(handleHeld, HELD_INTERVAL);
+    }
+  }
+});
+document.addEventListener('keyup', e => {
+  held.delete(e.key.toLowerCase());
+  if (held.size === 0 && heldInterval) { clearInterval(heldInterval); heldInterval = null; }
+});
+function handleHeld() {
+  if (held.has('w') || held.has('arrowup'))    move(0, -1);
+  if (held.has('s') || held.has('arrowdown'))  move(0, 1);
+  if (held.has('a') || held.has('arrowleft'))  move(-1, 0);
+  if (held.has('d') || held.has('arrowright')) move(1, 0);
+}
+
+// Кнопки
+function bindBtn(id, dx, dy) {
+  const btn = document.getElementById(id);
+  btn.addEventListener('pointerdown', e => { e.preventDefault(); move(dx, dy); btn.classList.add('active'); });
+  btn.addEventListener('pointerup',   () => btn.classList.remove('active'));
+  btn.addEventListener('pointerleave',() => btn.classList.remove('active'));
+}
+bindBtn('btn-up',    0, -1);
+bindBtn('btn-down',  0, 1);
+bindBtn('btn-left', -1, 0);
+bindBtn('btn-right', 1, 0);
+
+// ─── Старт ─────────────────────────────────────────────────
+resizeCanvas();
+connect();
+</script>
+</body>
+</html>

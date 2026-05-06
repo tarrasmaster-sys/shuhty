@@ -1,0 +1,16 @@
+{
+  "name": "drillbot-server",
+  "version": "1.0.0",
+  "description": "DrillBot multiplayer game server",
+  "main": "server/server.js",
+  "scripts": {
+    "start": "node server/server.js",
+    "dev": "node server/server.js"
+  },
+  "dependencies": {
+    "ws": "^8.16.0"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}
